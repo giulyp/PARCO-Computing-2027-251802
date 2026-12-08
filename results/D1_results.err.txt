@@ -1,0 +1,11 @@
+Loading GCC/13.3.0
+  Loading requirement: GCCcore/13.3.0 zlib/1.3.1-GCCcore-13.3.0
+    binutils/2.42-GCCcore-13.3.0
+level 1 thread 0x14cc5381ecc0 affinity 12
+level 1 thread 0x14cc535ff640 affinity 13
+level 1 thread 0x14cc533fe640 affinity 15
+level 1 thread 0x14cc531fd640 affinity 16
+level 1 thread 0x1516c1443cc0 affinity 12
+level 1 thread 0x1516c11ff640 affinity 21
+level 1 thread 0x1516c0ffe640 affinity 29
+level 1 thread 0x1516c0dfd640 affinity 64

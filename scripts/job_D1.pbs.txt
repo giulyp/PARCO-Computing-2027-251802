@@ -1,0 +1,104 @@
+#!/bin/bash
+#PBS -N D1_triangles
+#PBS -o results/D1_results.out
+#PBS -e results/D1_results.err
+#PBS -q shortCPUQ
+#PBS -l walltime=00:35:00
+#PBS -l select=1:ncpus=32:mem=8gb
+
+# go to the folder where I submitted the job
+cd $PBS_O_WORKDIR
+mkdir -p results
+
+# load gcc module
+module purge
+module load GCC/13.3.0
+
+# stop the script immediately if compilation or a run fails
+set -e
+
+# print node and compiler info
+echo "Node info:"
+hostname
+lscpu | grep -E "Model name|Socket|Thread|NUMA|CPU\(s\)"
+gcc --version | head -n 1
+echo ""
+
+# compile sequential code without -fopenmp to avoid openmp overhead, and parallel code with -fopenmp
+gcc -O3 -march=native -Wall code/D1_seq_ottim.c -o code/D1_seq_ottim
+gcc -O3 -march=native -Wall -fopenmp code/D1_omp_ottim.c -o code/D1_omp_ottim
+
+DATASETS="data/ca-GrQc.txt data/email-Enron.txt data/com-amazon.ungraph.txt data/com-dblp.ungraph.txt data/roadNet-PA.txt"
+
+# run sequential baseline for both methods (0 = two-pointer, 1 = binary-search)
+echo "SEQUENTIAL BASELINE"
+for algo in 0 1; do
+    for g in $DATASETS; do
+        echo ""
+        ./code/D1_seq_ottim "$g" $algo
+    done
+done
+
+# openmp strong scaling (1 to 32 threads) with static, dynamic and guided schedules (lab 4)
+# I pin threads to physical cores with close binding to keep good L3 cache locality
+echo ""
+echo "OPENMP SCALING AND SCHEDULING"
+export OMP_PLACES=cores
+export OMP_PROC_BIND=close
+
+for sched in "static" "dynamic,64" "guided"; do
+    export OMP_SCHEDULE="$sched"
+    for t in 1 2 4 8 16 32; do
+        export OMP_NUM_THREADS=$t
+        for g in $DATASETS; do
+            echo ""
+            ./code/D1_omp_ottim "$g" 0
+        done
+    done
+done
+
+# test different chunk sizes at 32 threads on unbalanced graphs
+echo ""
+echo "CHUNK SIZE COMPARISON"
+export OMP_NUM_THREADS=32
+export OMP_PROC_BIND=close
+
+for sched in "dynamic,1" "dynamic,16" "dynamic,64" "dynamic,256" "guided,64"; do
+    export OMP_SCHEDULE="$sched"
+    for g in data/email-Enron.txt data/com-dblp.ungraph.txt; do
+        echo ""
+        ./code/D1_omp_ottim "$g" 0
+    done
+done
+
+# test binary search method in parallel from 1 to 32 threads (lab 4 ex 2)
+echo ""
+echo "BINARY SEARCH SCALING"
+export OMP_SCHEDULE="dynamic,64"
+export OMP_PROC_BIND=close
+
+for t in 1 2 4 8 16 32; do
+    export OMP_NUM_THREADS=$t
+    for g in $DATASETS; do
+        echo ""
+        ./code/D1_omp_ottim "$g" 1
+    done
+done
+
+# compare thread affinity close vs spread on the two largest graphs (lab 5)
+echo ""
+echo "THREAD AFFINITY CLOSE VS SPREAD"
+export OMP_SCHEDULE="dynamic,64"
+
+for bind in close spread; do
+    export OMP_PROC_BIND=$bind
+    # print core placement once for each binding policy
+    OMP_NUM_THREADS=4 OMP_DISPLAY_AFFINITY=TRUE ./code/D1_omp_ottim data/ca-GrQc.txt 0 > /dev/null
+    for t in 1 2 4 8 16 32; do
+        export OMP_NUM_THREADS=$t
+        for g in data/com-dblp.ungraph.txt data/roadNet-PA.txt; do
+            echo ""
+            ./code/D1_omp_ottim "$g" 0
+        done
+    done
+done

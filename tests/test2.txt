@@ -1,0 +1,9 @@
+# Synthetic test graph with non-contiguous vertex IDs (4 vertices, 5 unique edges -> 2 triangles)
+# Tests vertex remapping to [0..3], duplicate removal (20 10), and self-loop filtering (10 10)
+10 20
+20 10
+10 30
+20 30
+20 40
+30 40
+10 10
